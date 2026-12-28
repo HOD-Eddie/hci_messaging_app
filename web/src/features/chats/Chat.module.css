@@ -1,0 +1,238 @@
+.shellRoot {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.shell {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 1600px;
+  margin-inline: auto;
+  display: flex;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.threadPane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.fullLoader {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+}
+
+.connectionBanner {
+  flex: none;
+  min-height: 48px;
+  padding: 4px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--warning-surface);
+  color: var(--warning);
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.bannerRetry {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.bannerRetry:hover {
+  background: var(--surface-2);
+}
+
+.rail {
+  flex: none;
+  width: 80px;
+  padding: 10px 8px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  background: var(--surface);
+  border-inline-end: 1px solid var(--border);
+  overflow-y: auto;
+}
+
+.railLogo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  min-height: 52px;
+  border-radius: var(--radius-card);
+}
+
+.railNav {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.railItem {
+  width: 64px;
+  min-height: 56px;
+  padding: 6px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: transparent;
+  color: var(--text-muted);
+  text-decoration: none;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.railItem:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.railItemActive {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.railItemActive:hover {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+
+.railSpacer {
+  flex: 1;
+}
+
+.railAvatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.emptyPane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 32px 24px;
+  text-align: center;
+  background: var(--bg);
+}
+
+.emptyPaneIcon {
+  width: 64px;
+  height: 64px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.emptyPaneText {
+  margin: 0;
+  max-width: 320px;
+  color: var(--text-muted);
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.emptyPaneButton {
+  min-height: 48px;
+  margin-top: 8px;
+  padding: 0 22px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-control);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.emptyPaneButton:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.globalAlert {
+  flex: none;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--danger-surface);
+  color: var(--danger);
+  border-bottom: 1px solid var(--danger);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.globalAlert button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+@media (max-width: 767px) {
+  .shell {
+    max-width: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .railItem {
+    transition: none;
+  }
+}

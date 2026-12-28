@@ -1,0 +1,586 @@
+.thread {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.header {
+  flex: none;
+  height: 64px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.headerInner {
+  height: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.backButton {
+  flex: none;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.backButton:hover {
+  background: var(--surface-2);
+}
+
+.headerAvatar {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.headerTitle {
+  margin: 0;
+  min-width: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.headerTitle:focus {
+  outline: none;
+}
+
+.headerTitle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.scrollArea {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 16px 0 8px;
+}
+
+.messagesColumn {
+  width: 100%;
+  max-width: 880px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 0 20px;
+  display: flex;
+  flex-direction: column;
+}
+
+.logRegion {
+  margin-top: auto;
+}
+
+.messageList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dayDivider {
+  display: flex;
+  justify-content: center;
+  margin: 14px 0 10px;
+}
+
+.datePill {
+  padding: 4px 12px;
+  border-radius: 99px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+}
+
+.beginning {
+  margin: 4px 0 14px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.loadOlderRow {
+  display: flex;
+  justify-content: center;
+  margin: 0 0 12px;
+}
+
+.loadOlderButton {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.loadOlderButton:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.loadOlderButton:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.topProgress {
+  position: sticky;
+  top: -16px;
+  z-index: 4;
+  height: 3px;
+  margin: -16px -20px 10px;
+  overflow: hidden;
+  background: transparent;
+}
+
+.topProgressBar {
+  display: block;
+  width: 40%;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--accent);
+  animation: slide-progress 1.1s ease-in-out infinite;
+}
+
+@keyframes slide-progress {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}
+
+.msgItem {
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+}
+
+.msgOwn {
+  align-items: flex-end;
+}
+
+.msgIncoming {
+  align-items: flex-start;
+}
+
+.msgGroupStart {
+  margin-top: 8px;
+}
+
+.bubble {
+  max-width: min(72%, 560px);
+  padding: 9px 13px 8px;
+  border-radius: 16px;
+  font-size: 16px;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  animation: bubble-in var(--dur-entry) var(--ease);
+}
+
+@keyframes bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.msgIncoming .bubble {
+  background: var(--surface-2);
+  color: var(--text);
+  border-end-start-radius: 6px;
+}
+
+.msgIncoming .bubble.bubbleGrouped {
+  border-end-start-radius: 16px;
+  border-start-start-radius: 6px;
+}
+
+.msgIncoming .bubble.bubbleGroupEnd {
+  border-end-start-radius: 6px;
+}
+
+.msgIncoming .bubble.bubbleGrouped.bubbleGroupEnd {
+  border-end-start-radius: 6px;
+}
+
+.msgOwn .bubble {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-end-end-radius: 6px;
+}
+
+.msgOwn .bubble.bubbleGrouped {
+  border-start-end-radius: 6px;
+}
+
+.bubbleText {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.bubbleText a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.msgIncoming .bubbleText a {
+  color: var(--accent-text);
+}
+
+.bubbleFailed {
+  background: var(--danger-surface) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--danger);
+}
+
+.metaRow {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+
+.msgIncoming .metaRow {
+  justify-content: flex-start;
+}
+
+.metaButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -8px -6px -10px 0;
+  padding: 10px 6px 10px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.86;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.msgIncoming .metaButton {
+  justify-content: flex-start;
+  margin: -8px -8px -10px 0;
+  padding: 10px 10px 10px 6px;
+}
+
+.metaButton:hover,
+.metaButton:focus-visible {
+  opacity: 1;
+  background: rgba(127, 127, 127, 0.18);
+}
+
+.metaButton:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+
+.msgOwn .metaButton:focus-visible {
+  outline-color: var(--on-accent);
+}
+
+.metaStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 650;
+}
+
+.pendingMeta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 2px;
+  padding-bottom: 2px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.92;
+}
+
+.bubbleFailed .pendingMeta {
+  color: var(--danger);
+  opacity: 1;
+  font-weight: 650;
+}
+
+.failedActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  margin-top: 2px;
+  color: var(--text-muted);
+}
+
+.actionButton {
+  min-height: 44px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.actionButton:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.actionButton:disabled {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.retryCountdown {
+  padding: 0 6px;
+  color: var(--warning);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.actionButtonDanger {
+  color: var(--danger);
+}
+
+.actionDot {
+  color: var(--text-muted);
+  font-size: 13px;
+  user-select: none;
+}
+
+.emptyThread {
+  flex: 1;
+  min-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 24px;
+  text-align: center;
+}
+
+.emptyThreadText {
+  margin: 0;
+  max-width: 420px;
+  color: var(--text-muted);
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.stateBox {
+  flex: 1;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 32px 24px;
+  text-align: center;
+}
+
+.stateText {
+  margin: 0;
+  max-width: 380px;
+  color: var(--text-muted);
+  font-size: 15px;
+  line-height: 23px;
+}
+
+.stateTitle {
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 650;
+}
+
+.stateButton {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.stateButton:hover {
+  background: var(--surface-2);
+}
+
+.newPill {
+  position: absolute;
+  inset-inline-end: 20px;
+  bottom: 12px;
+  z-index: 6;
+  min-height: 44px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--accent);
+  border-radius: 99px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 14px;
+  font-weight: 650;
+  box-shadow: 0 4px 14px rgba(10, 102, 194, 0.28);
+}
+
+.newPill:hover {
+  background: var(--accent-hover);
+}
+
+.composerDock {
+  flex: none;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+.detailsList {
+  margin: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.detailsRow {
+  display: grid;
+  gap: 2px;
+}
+
+.detailsRow dt {
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+.detailsRow dd {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+
+.detailsBody {
+  margin: 16px 0 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+  font-size: 15px;
+  line-height: 23px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+  .scrollArea {
+    padding-top: 12px;
+  }
+
+  .messagesColumn {
+    padding: 0 12px;
+  }
+
+  .bubble {
+    max-width: 84%;
+  }
+
+  .headerInner {
+    padding: 0 8px;
+    gap: 6px;
+  }
+
+  .newPill {
+    inset-inline-end: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topProgressBar {
+    animation: none;
+    width: 100%;
+    opacity: 0.6;
+  }
+  .bubble {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .actionButton:disabled {
+    color: GrayText;
+  }
+  .bubbleFailed {
+    border: 1px solid Mark;
+  }
+}
