@@ -1,5 +1,6 @@
-import type { DatabaseSync, StatementSync } from 'node:sqlite'
+
 import { randomUUID } from 'node:crypto'
+import type { SqlDatabase } from '../db/connection.js'
 import { hashToken } from '../lib/token.js'
 
 export interface UserProfile {
@@ -23,6 +24,7 @@ type RawRow = Record<string, unknown>
 
 function userRow(row: RawRow | undefined): UserRow | null {
   if (!row) return null
+
   return {
     id: row.id as string,
     email: row.email as string,
@@ -32,59 +34,55 @@ function userRow(row: RawRow | undefined): UserRow | null {
 }
 
 export class SessionStore {
-  private readonly stmtUserByEmail: StatementSync
-  private readonly stmtUserById: StatementSync
-  private readonly stmtFindSession: StatementSync
-  private readonly stmtInsertSession: StatementSync
-  private readonly stmtDeleteSession: StatementSync
-  private readonly stmtDeleteSessionsForUser: StatementSync
-  private readonly stmtDeleteExpired: StatementSync
-  private readonly stmtUpdateDisplayName: StatementSync
+  constructor(private db: SqlDatabase) {}
 
-  constructor(private db: DatabaseSync) {
-    this.stmtUserByEmail = this.db.prepare(
-      'SELECT id, email, display_name AS displayName, password_hash AS passwordHash FROM users WHERE email = ?'
+  async findUserByEmail(email: string): Promise<UserRow | null> {
+    const result = await this.db.query(
+      `SELECT id, email,
+              display_name AS "displayName",
+              password_hash AS "passwordHash"
+       FROM users
+       WHERE email = $1`,
+      [email]
     )
-    this.stmtUserById = this.db.prepare(
-      'SELECT id, email, display_name AS displayName, password_hash AS passwordHash FROM users WHERE id = ?'
+
+    return userRow(result.rows[0])
+  }
+
+  async findUserById(id: string): Promise<UserRow | null> {
+    const result = await this.db.query(
+      `SELECT id, email,
+              display_name AS "displayName",
+              password_hash AS "passwordHash"
+       FROM users
+       WHERE id = $1`,
+      [id]
     )
-    this.stmtFindSession = this.db.prepare(
-      `SELECT s.id AS id, s.user_id AS userId, s.expires_at AS expiresAt,
-              u.id AS uId, u.email AS email, u.display_name AS displayName
+
+    return userRow(result.rows[0])
+  }
+
+  async findSessionByToken(
+    token: string,
+    now: string
+  ): Promise<SessionRow | null> {
+    const result = await this.db.query(
+      `SELECT s.id AS id,
+              s.user_id AS "userId",
+              s.expires_at AS "expiresAt",
+              u.id AS "uId",
+              u.email AS email,
+              u.display_name AS "displayName"
        FROM sessions s
        JOIN users u ON u.id = s.user_id
-       WHERE s.token_hash = ? AND s.expires_at > ?`
+       WHERE s.token_hash = $1 AND s.expires_at > $2`,
+      [hashToken(token), now]
     )
-    this.stmtInsertSession = this.db.prepare(
-      'INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)'
-    )
-    this.stmtDeleteSession = this.db.prepare(
-      'DELETE FROM sessions WHERE token_hash = ?'
-    )
-    this.stmtDeleteSessionsForUser = this.db.prepare(
-      'DELETE FROM sessions WHERE user_id = ?'
-    )
-    this.stmtDeleteExpired = this.db.prepare(
-      'DELETE FROM sessions WHERE expires_at <= ?'
-    )
-    this.stmtUpdateDisplayName = this.db.prepare(
-      'UPDATE users SET display_name = ? WHERE id = ?'
-    )
-  }
 
-  findUserByEmail(email: string): UserRow | null {
-    return userRow(this.stmtUserByEmail.get(email))
-  }
+    const row = result.rows[0] as RawRow | undefined
 
-  findUserById(id: string): UserRow | null {
-    return userRow(this.stmtUserById.get(id))
-  }
-
-  findSessionByToken(token: string, now: string): SessionRow | null {
-    const row = this.stmtFindSession.get(hashToken(token), now) as
-      | RawRow
-      | undefined
     if (!row) return null
+
     return {
       id: row.id as string,
       userId: row.userId as string,
@@ -97,35 +95,50 @@ export class SessionStore {
     }
   }
 
-  createSession(
+  async createSession(
     userId: string,
     token: string,
     expiresAt: string,
     createdAt: string
-  ): void {
+  ): Promise<void> {
     const id = randomUUID()
-    this.stmtInsertSession.run(
-      id,
-      userId,
-      hashToken(token),
-      expiresAt,
-      createdAt
+
+    await this.db.query(
+      `INSERT INTO sessions
+       (id, user_id, token_hash, expires_at, created_at)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [id, userId, hashToken(token), expiresAt, createdAt]
     )
   }
 
-  revokeSession(token: string): void {
-    this.stmtDeleteSession.run(hashToken(token))
+  async revokeSession(token: string): Promise<void> {
+    await this.db.query(
+      'DELETE FROM sessions WHERE token_hash = $1',
+      [hashToken(token)]
+    )
   }
 
-  revokeAllSessionsForUser(userId: string): void {
-    this.stmtDeleteSessionsForUser.run(userId)
+  async revokeAllSessionsForUser(userId: string): Promise<void> {
+    await this.db.query(
+      'DELETE FROM sessions WHERE user_id = $1',
+      [userId]
+    )
   }
 
-  expireSessions(now: string): void {
-    this.stmtDeleteExpired.run(now)
+  async expireSessions(now: string): Promise<void> {
+    await this.db.query(
+      'DELETE FROM sessions WHERE expires_at <= $1',
+      [now]
+    )
   }
 
-  updateDisplayName(userId: string, displayName: string): void {
-    this.stmtUpdateDisplayName.run(displayName, userId)
+  async updateDisplayName(
+    userId: string,
+    displayName: string
+  ): Promise<void> {
+    await this.db.query(
+      'UPDATE users SET display_name = $1 WHERE id = $2',
+      [displayName, userId]
+    )
   }
 }

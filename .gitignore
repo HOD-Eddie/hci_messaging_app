@@ -50,3 +50,7 @@ Thumbs.db
 *.tsbuildinfo
 .eslintcache
 .cache/
+
+# Local SQLite databases
+server/data/*.db
+server/data/*.db-*

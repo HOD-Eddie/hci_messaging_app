@@ -1,4 +1,5 @@
-import type { DatabaseSync, StatementSync } from 'node:sqlite'
+
+import type { SqlDatabase } from '../db/connection.js'
 import { randomUUID } from 'node:crypto'
 import { transaction } from '../db/connection.js'
 
@@ -34,123 +35,177 @@ function conversationRow(row: RawRow): ConversationWithPreview {
 }
 
 export class ConversationService {
-  private readonly stmtMembership: StatementSync
-  private readonly stmtDmPair: StatementSync
-  private readonly stmtInsertConversation: StatementSync
-  private readonly stmtInsertMember: StatementSync
-  private readonly stmtInsertDmPair: StatementSync
-  private readonly stmtList: StatementSync
-  private readonly stmtMembers: StatementSync
-  private readonly stmtMarkRead: StatementSync
+  constructor(private db: SqlDatabase) {}
 
-  constructor(private db: DatabaseSync) {
-    this.stmtMembership = this.db.prepare(
-      'SELECT 1 FROM conversation_members WHERE conversation_id = ? AND user_id = ?'
+  async isMember(
+    conversationId: string,
+    userId: string
+  ): Promise<boolean> {
+    const result = await this.db.query(
+      `SELECT 1 FROM conversation_members
+       WHERE conversation_id = $1 AND user_id = $2`,
+      [conversationId, userId]
     )
-    this.stmtDmPair = this.db.prepare(
-      `SELECT conversation_id AS conversationId FROM dm_pairs
-       WHERE (user_low_id = ? AND user_high_id = ?)
-          OR (user_low_id = ? AND user_high_id = ?)`
+
+    return result.rowCount !== null && result.rowCount > 0
+  }
+
+  async findDmPair(userA: string, userB: string): Promise<string | null> {
+    const low = userA < userB ? userA : userB
+    const high = userA < userB ? userB : userA
+
+    const result = await this.db.query(
+      `SELECT conversation_id AS "conversationId"
+       FROM dm_pairs
+       WHERE user_low_id = $1 AND user_high_id = $2`,
+      [low, high]
     )
-    this.stmtInsertConversation = this.db.prepare(
-      'INSERT INTO conversations (id, kind, created_at) VALUES (?, ?, ?)'
-    )
-    this.stmtInsertMember = this.db.prepare(
-      'INSERT INTO conversation_members (conversation_id, user_id, joined_at) VALUES (?, ?, ?)'
-    )
-    this.stmtInsertDmPair = this.db.prepare(
-      'INSERT INTO dm_pairs (user_low_id, user_high_id, conversation_id) VALUES (?, ?, ?)'
-    )
-    this.stmtList = this.db.prepare(
-      `SELECT c.id, c.kind, c.created_at AS createdAt,
-              cm.last_read_seq AS lastReadSeq,
-              (SELECT u.id FROM conversation_members m
+
+    return (result.rows[0]?.conversationId as string | undefined) ?? null
+  }
+
+  async createDm(userA: string, userB: string): Promise<string> {
+    const low = userA < userB ? userA : userB
+    const high = userA < userB ? userB : userA
+
+    return transaction(this.db, async (client) => {
+      await client.query(
+        `SELECT pg_advisory_xact_lock(
+          hashtextextended($1, 0)
+        )`,
+        [`${low}:${high}`]
+      )
+
+      const existing = await client.query(
+        `SELECT conversation_id AS "conversationId"
+         FROM dm_pairs
+         WHERE user_low_id = $1 AND user_high_id = $2`,
+        [low, high]
+      )
+
+      if (existing.rows[0]) {
+        return existing.rows[0].conversationId as string
+      }
+
+      const now = new Date().toISOString()
+      const id = randomUUID()
+
+      await client.query(
+        `INSERT INTO conversations (id, kind, created_at)
+         VALUES ($1, $2, $3)`,
+        [id, 'dm', now]
+      )
+
+      await client.query(
+        `INSERT INTO conversation_members
+         (conversation_id, user_id, joined_at)
+         VALUES ($1, $2, $3), ($1, $4, $3)`,
+        [id, userA, now, userB]
+      )
+
+      await client.query(
+        `INSERT INTO dm_pairs
+         (user_low_id, user_high_id, conversation_id)
+         VALUES ($1, $2, $3)`,
+        [low, high, id]
+      )
+
+      return id
+    })
+  }
+
+  async listForUser(
+    userId: string
+  ): Promise<ConversationWithPreview[]> {
+    const result = await this.db.query(
+      `SELECT c.id,
+              c.kind,
+              c.created_at AS "createdAt",
+              cm.last_read_seq AS "lastReadSeq",
+
+              (SELECT u.id
+               FROM conversation_members m
                JOIN users u ON u.id = m.user_id
-               WHERE m.conversation_id = c.id AND m.user_id != cm.user_id
-               LIMIT 1) AS otherUserId,
-              (SELECT u.display_name FROM conversation_members m
+               WHERE m.conversation_id = c.id
+                 AND m.user_id != cm.user_id
+               LIMIT 1) AS "otherUserId",
+
+              (SELECT u.display_name
+               FROM conversation_members m
                JOIN users u ON u.id = m.user_id
-               WHERE m.conversation_id = c.id AND m.user_id != cm.user_id
-               LIMIT 1) AS otherUserName,
-              (SELECT m.body FROM messages m
-               WHERE m.conversation_id = c.id ORDER BY seq DESC LIMIT 1) AS lastBody,
-              (SELECT m.created_at FROM messages m
-               WHERE m.conversation_id = c.id ORDER BY seq DESC LIMIT 1) AS lastAt,
-              (SELECT COUNT(*) FROM messages m
+               WHERE m.conversation_id = c.id
+                 AND m.user_id != cm.user_id
+               LIMIT 1) AS "otherUserName",
+
+              (SELECT m.body
+               FROM messages m
+               WHERE m.conversation_id = c.id
+               ORDER BY m.seq DESC
+               LIMIT 1) AS "lastBody",
+
+              (SELECT m.created_at
+               FROM messages m
+               WHERE m.conversation_id = c.id
+               ORDER BY m.seq DESC
+               LIMIT 1) AS "lastAt",
+
+              (SELECT COUNT(*)
+               FROM messages m
                WHERE m.conversation_id = c.id
                  AND m.sender_id != cm.user_id
                  AND m.seq > cm.last_read_seq) AS unread
+
        FROM conversation_members cm
        JOIN conversations c ON c.id = cm.conversation_id
-       WHERE cm.user_id = ?
+       WHERE cm.user_id = $1
+
        ORDER BY COALESCE(
-         (SELECT MAX(m.created_at) FROM messages m WHERE m.conversation_id = c.id),
+         (SELECT MAX(m.created_at)
+          FROM messages m
+          WHERE m.conversation_id = c.id),
          c.created_at
-       ) DESC, c.created_at DESC`
+       ) DESC, c.created_at DESC`,
+      [userId]
     )
-    this.stmtMembers = this.db.prepare(
-      'SELECT user_id AS userId FROM conversation_members WHERE conversation_id = ?'
-    )
-    this.stmtMarkRead = this.db.prepare(
+
+    return result.rows.map((row) => conversationRow(row as RawRow))
+  }
+
+  async markRead(
+    conversationId: string,
+    userId: string,
+    upToSeq: number
+  ): Promise<number> {
+    const result = await this.db.query(
       `UPDATE conversation_members
-       SET last_read_seq = MAX(
+       SET last_read_seq = GREATEST(
          last_read_seq,
-         MIN(?, MAX(0, (SELECT next_seq - 1 FROM conversations WHERE id = ?)))
+         LEAST(
+           $1,
+           GREATEST(
+             0,
+             (SELECT next_seq - 1
+              FROM conversations
+              WHERE id = $2)
+           )
+         )
        )
-       WHERE conversation_id = ? AND user_id = ?
-       RETURNING last_read_seq AS lastReadSeq`
+       WHERE conversation_id = $2 AND user_id = $3
+       RETURNING last_read_seq AS "lastReadSeq"`,
+      [upToSeq, conversationId, userId]
     )
+
+    return Number(result.rows[0]?.lastReadSeq) || 0
   }
 
-  isMember(conversationId: string, userId: string): boolean {
-    return !!this.stmtMembership.get(conversationId, userId)
-  }
+  async memberUserIds(conversationId: string): Promise<string[]> {
+    const result = await this.db.query(
+      `SELECT user_id AS "userId"
+       FROM conversation_members
+       WHERE conversation_id = $1`,
+      [conversationId]
+    )
 
-  findDmPair(userA: string, userB: string): string | null {
-    const low = userA < userB ? userA : userB
-    const high = userA < userB ? userB : userA
-    const row = this.stmtDmPair.get(low, high, low, high) as
-      | { conversationId: string }
-      | undefined
-    return (row?.conversationId as string | undefined) ?? null
-  }
-
-  createDm(userA: string, userB: string): string {
-    const existing = this.findDmPair(userA, userB)
-    if (existing) return existing
-
-    const now = new Date().toISOString()
-    const id = randomUUID()
-    transaction(this.db, () => {
-      this.stmtInsertConversation.run(id, 'dm', now)
-      this.stmtInsertMember.run(id, userA, now)
-      this.stmtInsertMember.run(id, userB, now)
-      const low = userA < userB ? userA : userB
-      const high = userA < userB ? userB : userA
-      this.stmtInsertDmPair.run(low, high, id)
-    })
-    return id
-  }
-
-  listForUser(userId: string): ConversationWithPreview[] {
-    return this.stmtList
-      .all(userId)
-      .map((row) => conversationRow(row as RawRow))
-  }
-
-  markRead(conversationId: string, userId: string, upToSeq: number): number {
-    const row = this.stmtMarkRead.get(
-      upToSeq,
-      conversationId,
-      conversationId,
-      userId
-    ) as { lastReadSeq: number } | undefined
-    return Number(row?.lastReadSeq) || 0
-  }
-
-  memberUserIds(conversationId: string): string[] {
-    return (
-      this.stmtMembers.all(conversationId) as Array<{ userId: string }>
-    ).map((row) => row.userId)
+    return result.rows.map((row) => row.userId as string)
   }
 }

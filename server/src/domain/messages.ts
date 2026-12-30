@@ -1,4 +1,4 @@
-import type { DatabaseSync, StatementSync } from 'node:sqlite'
+import type { SqlDatabase } from '../db/connection.js'
 import { randomUUID } from 'node:crypto'
 import { transaction } from '../db/connection.js'
 
@@ -20,88 +20,96 @@ function messageRow(row: RawRow): StoredMessage {
     conversationId: row.conversationId as string,
     senderId: row.senderId as string,
     clientMessageId: row.clientMessageId as string,
-    seq: row.seq as number,
+    seq: Number(row.seq),
     body: row.body as string,
     createdAt: row.createdAt as string,
   }
 }
 
 export class MessageService {
-  private readonly stmtFindByClientMessageId: StatementSync
-  private readonly stmtConversationSeq: StatementSync
-  private readonly stmtInsertMessage: StatementSync
-  private readonly stmtSyncPage: StatementSync
-  private readonly stmtListPage: StatementSync
+  constructor(private db: SqlDatabase) {}
 
-  constructor(private db: DatabaseSync) {
-    this.stmtFindByClientMessageId = this.db.prepare(
-      `SELECT id, conversation_id AS conversationId, sender_id AS senderId,
-              client_message_id AS clientMessageId, seq, body, created_at AS createdAt
-       FROM messages
-       WHERE sender_id = ? AND client_message_id = ?`
-    )
-    this.stmtConversationSeq = this.db.prepare(
-      'UPDATE conversations SET next_seq = next_seq + 1 WHERE id = ? RETURNING next_seq'
-    )
-    this.stmtInsertMessage = this.db.prepare(
-      `INSERT INTO messages
-              (id, conversation_id, sender_id, client_message_id, seq, body, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    )
-    this.stmtSyncPage = this.db.prepare(
-      `SELECT id, conversation_id AS conversationId, sender_id AS senderId,
-              client_message_id AS clientMessageId, seq, body, created_at AS createdAt
-       FROM messages
-       WHERE conversation_id = ? AND seq > ?
-       ORDER BY seq ASC
-       LIMIT ?`
-    )
-    this.stmtListPage = this.db.prepare(
-      `SELECT id, conversation_id AS conversationId, sender_id AS senderId,
-              client_message_id AS clientMessageId, seq, body, created_at AS createdAt
-       FROM messages
-       WHERE conversation_id = ? AND seq < ?
-       ORDER BY seq DESC
-       LIMIT ?`
-    )
-  }
-
-  findByClientMessageId(
+  async findByClientMessageId(
     senderId: string,
     clientMessageId: string
-  ): StoredMessage | null {
-    const row = this.stmtFindByClientMessageId.get(
-      senderId,
-      clientMessageId
-    ) as RawRow | undefined
+  ): Promise<StoredMessage | null> {
+    const result = await this.db.query(
+      `SELECT id,
+              conversation_id AS "conversationId",
+              sender_id AS "senderId",
+              client_message_id AS "clientMessageId",
+              seq,
+              body,
+              created_at AS "createdAt"
+       FROM messages
+       WHERE sender_id = $1 AND client_message_id = $2`,
+      [senderId, clientMessageId]
+    )
+
+    const row = result.rows[0] as RawRow | undefined
     return row ? messageRow(row) : null
   }
 
-  send(
+  async send(
     conversationId: string,
     senderId: string,
     clientMessageId: string,
     text: string
-  ): { message: StoredMessage; isDuplicate: boolean } {
-    const existing = this.findByClientMessageId(senderId, clientMessageId)
-    if (existing) return { message: existing, isDuplicate: true }
+  ): Promise<{ message: StoredMessage; isDuplicate: boolean }> {
+    return transaction(this.db, async (client) => {
+      // Serialize requests using the same sender and client message ID.
+      await client.query(
+        `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+        [`${senderId}:${clientMessageId}`]
+      )
 
-    const commit = () =>
-      transaction(this.db, () => {
-        const row = this.stmtConversationSeq.get(conversationId) as RawRow | undefined
-        const seq = Number((row?.next_seq as number) - 1)
-        const now = new Date().toISOString()
-        const id = randomUUID()
-        this.stmtInsertMessage.run(
-          id,
-          conversationId,
-          senderId,
-          clientMessageId,
-          seq,
-          text,
-          now
-        )
+      // Check whether this message was already accepted.
+      const existing = await client.query(
+        `SELECT id,
+                conversation_id AS "conversationId",
+                sender_id AS "senderId",
+                client_message_id AS "clientMessageId",
+                seq,
+                body,
+                created_at AS "createdAt"
+         FROM messages
+         WHERE sender_id = $1 AND client_message_id = $2`,
+        [senderId, clientMessageId]
+      )
+
+      if (existing.rows[0]) {
         return {
+          message: messageRow(existing.rows[0] as RawRow),
+          isDuplicate: true,
+        }
+      }
+
+      // Allocate the next sequence number atomically.
+      const sequenceResult = await client.query(
+        `UPDATE conversations
+         SET next_seq = next_seq + 1
+         WHERE id = $1
+         RETURNING next_seq - 1 AS seq`,
+        [conversationId]
+      )
+
+      if (!sequenceResult.rows[0]) {
+        throw new Error('Conversation not found.')
+      }
+
+      const seq = Number(sequenceResult.rows[0].seq)
+      const now = new Date().toISOString()
+      const id = randomUUID()
+
+      await client.query(
+        `INSERT INTO messages
+         (id, conversation_id, sender_id, client_message_id, seq, body, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [id, conversationId, senderId, clientMessageId, seq, text, now]
+      )
+
+      return {
+        message: {
           id,
           conversationId,
           senderId,
@@ -109,42 +117,70 @@ export class MessageService {
           seq,
           body: text,
           createdAt: now,
-        }
-      })
-
-    return { message: commit(), isDuplicate: false }
+        },
+        isDuplicate: false,
+      }
+    })
   }
 
-  syncPage(
+  async syncPage(
     conversationId: string,
     afterSeq: number,
     limit: number
-  ): { messages: StoredMessage[]; hasMore: boolean } {
-    const rows = this.stmtSyncPage.all(
-      conversationId,
-      afterSeq,
-      limit + 1
-    ) as RawRow[]
-    const hasMore = rows.length > limit
-    return { messages: rows.slice(0, limit).map(messageRow), hasMore }
+  ): Promise<{ messages: StoredMessage[]; hasMore: boolean }> {
+    const result = await this.db.query(
+      `SELECT id,
+              conversation_id AS "conversationId",
+              sender_id AS "senderId",
+              client_message_id AS "clientMessageId",
+              seq,
+              body,
+              created_at AS "createdAt"
+       FROM messages
+       WHERE conversation_id = $1 AND seq > $2
+       ORDER BY seq ASC
+       LIMIT $3`,
+      [conversationId, afterSeq, limit + 1]
+    )
+
+    const hasMore = result.rows.length > limit
+
+    return {
+      messages: result.rows
+        .slice(0, limit)
+        .map((row) => messageRow(row as RawRow)),
+      hasMore,
+    }
   }
 
-  listPage(
+  async listPage(
     conversationId: string,
     beforeSeq: number | null,
     limit: number
-  ): { messages: StoredMessage[]; hasMore: boolean } {
-    const bound = beforeSeq ?? Number.MAX_SAFE_INTEGER
-    const rows = this.stmtListPage.all(
-      conversationId,
-      bound,
-      limit + 1
-    ) as RawRow[]
-    const hasMore = rows.length > limit
-    const messages = rows
+  ): Promise<{ messages: StoredMessage[]; hasMore: boolean }> {
+    const result = await this.db.query(
+      `SELECT id,
+              conversation_id AS "conversationId",
+              sender_id AS "senderId",
+              client_message_id AS "clientMessageId",
+              seq,
+              body,
+              created_at AS "createdAt"
+       FROM messages
+       WHERE conversation_id = $1
+         AND ($2::bigint IS NULL OR seq < $2::bigint)
+       ORDER BY seq DESC
+       LIMIT $3`,
+      [conversationId, beforeSeq, limit + 1]
+    )
+
+    const hasMore = result.rows.length > limit
+
+    const messages = result.rows
       .slice(0, limit)
-      .map(messageRow)
+      .map((row) => messageRow(row as RawRow))
       .reverse()
+
     return { messages, hasMore }
   }
 }

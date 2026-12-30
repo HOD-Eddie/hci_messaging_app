@@ -4,7 +4,7 @@ export interface ServerConfig {
   port: number
   host: string
   nodeEnv: string
-  dbPath: string
+  databaseUrl: string
   cookieSecure: boolean
   cookieSameSite: CookieSameSite
   sessionTtlMs: number
@@ -23,7 +23,7 @@ export function config(): ServerConfig {
     port: Number(process.env.PORT ?? 3000),
     host: process.env.HOST ?? '0.0.0.0',
     nodeEnv: process.env.NODE_ENV ?? 'development',
-    dbPath: process.env.DB_PATH ?? './data/app.db',
+    databaseUrl: process.env.DATABASE_URL ?? '',
     cookieSecure:
       process.env.COOKIE_SECURE === 'true' || process.env.NODE_ENV === 'production',
     cookieSameSite: (process.env.COOKIE_SAME_SITE ?? 'lax') as CookieSameSite,

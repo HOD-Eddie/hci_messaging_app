@@ -1,27 +1,40 @@
-import { mkdirSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+
+import { Pool, type PoolClient } from 'pg'
 import { config } from '../config.js'
 
-export type SqlDatabase = DatabaseSync
+export type SqlDatabase = Pool
 
-export function openDb(dbPath: string = config().dbPath): SqlDatabase {
-  mkdirSync(resolve(dbPath, '..'), { recursive: true })
-  const db = new DatabaseSync(dbPath)
-  db.exec('PRAGMA journal_mode = WAL')
-  db.exec('PRAGMA busy_timeout = 5000')
-  db.exec('PRAGMA foreign_keys = ON')
-  return db
+export function openDb(): SqlDatabase {
+  const databaseUrl = config().databaseUrl
+
+  if (!databaseUrl) {
+    throw new Error('DATABASE_URL environment variable is required.')
+  }
+
+  return new Pool({
+    connectionString: databaseUrl,
+    ssl: { rejectUnauthorized: false },
+    max: 5,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 10000,
+  })
 }
 
-export function transaction<T>(db: SqlDatabase, fn: () => T): T {
-  db.exec('BEGIN IMMEDIATE')
+export async function transaction<T>(
+  db: SqlDatabase,
+  fn: (client: PoolClient) => Promise<T>
+): Promise<T> {
+  const client = await db.connect()
+
   try {
-    const result = fn()
-    db.exec('COMMIT')
+    await client.query('BEGIN')
+    const result = await fn(client)
+    await client.query('COMMIT')
     return result
   } catch (err) {
-    db.exec('ROLLBACK')
+    await client.query('ROLLBACK')
     throw err
+  } finally {
+    client.release()
   }
 }

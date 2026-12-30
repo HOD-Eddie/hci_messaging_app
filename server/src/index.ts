@@ -11,7 +11,7 @@ import { registerGateway } from './ws/gateway.js'
 
 const cfg = config()
 const db = openDb()
-migrate(db)
+await migrate(db)
 
 const app = fastify({
   logger: {
@@ -105,14 +105,24 @@ const gateway = await registerGateway(app, db, cfg)
 const address = await app.listen({ port: cfg.port, host: cfg.host })
 app.log.info({ address }, 'hci-messenger server listening')
 
-function shutdown(signal: string): void {
+async function shutdown(signal: string): Promise<void> {
   app.log.info({ signal }, 'shutting down')
+
   gateway.close()
-  void app.close()
-  db.close()
-  process.exit(0)
+
+  try {
+    await app.close()
+  } finally {
+    await db.end()
+  }
 }
 
+
 for (const signal of ['SIGTERM', 'SIGINT']) {
-  process.on(signal, () => shutdown(signal))
+  process.on(signal, () => {
+    void shutdown(signal).catch((error) => {
+      app.log.error(error, 'shutdown failed')
+      process.exitCode = 1
+    })
+  })
 }

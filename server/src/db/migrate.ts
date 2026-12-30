@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs'
-import { DatabaseSync } from 'node:sqlite'
-import { openDb } from './connection.js'
 
-export function migrate(db: DatabaseSync = openDb()): void {
+import { readFileSync } from 'node:fs'
+import type { SqlDatabase } from './connection.js'
+
+export async function migrate(db: SqlDatabase): Promise<void> {
   const sql = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8')
-  db.exec(sql)
+  await db.query(sql)
 }
