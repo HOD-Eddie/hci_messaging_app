@@ -8,6 +8,7 @@ import { MessageService } from "../domain/messages.js";
 import { AuthCodeService } from "../domain/authCodes.js";
 import { hashPassword, verifyPassword } from "../lib/password.js";
 import { newToken } from "../lib/token.js";
+import { sendLoginCodeEmail } from "../lib/email.js";
 import { TokenBucket } from "../lib/rateLimit.js";
 import { Email, Limits } from "@hci-messenger/shared";
 import type { ServerConfig } from "../config.js";
@@ -255,8 +256,34 @@ export function registerHttpRoutes(
     const expiresAt = new Date(nowMs + Limits.codeTtlMs).toISOString();
 
     const user = await sessions.findUserByEmail(body.email);
+
     if (user) {
       await authCodes.replaceActive(user.id, codeHash, now, expiresAt);
+
+      try {
+        await sendLoginCodeEmail(
+          user.email,
+          code,
+          Math.ceil(Limits.codeTtlMs / 60000),
+        );
+      } catch (error) {
+        const activeCode = await authCodes.findActive(user.id, now);
+
+        if (activeCode) {
+          await authCodes.consume(activeCode.id, new Date().toISOString());
+        }
+
+        request.log.error(
+          { err: error },
+          "Failed to deliver login verification email",
+        );
+
+        throw apiError(
+          502,
+          "EMAIL_DELIVERY_FAILED",
+          "We couldn't send your verification code. Please try again.",
+        );
+      }
     }
 
     return {
